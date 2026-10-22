@@ -34,3 +34,7 @@ def test_odds_ratio_free_card():
     # Escenario: El villano hace check
     ratio = PotOddsCalculator.calculate_odds_ratio(pot_size=10.0, call_amount=0.0)
     assert ratio == "0:1"
+
+if __name__ == "__main__":
+    import pytest
+    pytest.main([__file__, "-v"])

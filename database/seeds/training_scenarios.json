@@ -2,6 +2,7 @@
   {
     "_id": "scenario_001",
     "title": "Proyecto de Color a las nuts contra UTG",
+    "bb_value": 0.02,
     "hero": {
       "cards": ["As", "Qs"],
       "position": "CO"
