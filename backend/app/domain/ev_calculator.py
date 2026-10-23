@@ -24,7 +24,7 @@ class EVCalculator:
                            villain_call_cost: float) -> float:
         ev_fold = fold_equity * current_pot
         
-        # 2. Escenario donde el villano paga
+        #Escenario donde el villano paga
         final_pot = current_pot + hero_raise_cost + villain_call_cost
         expected_return_if_called = (equity_when_called * final_pot) - hero_raise_cost
         ev_call = (1 - fold_equity) * expected_return_if_called
