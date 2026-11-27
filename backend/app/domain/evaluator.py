@@ -48,10 +48,24 @@ class HandEvaluator:
         lowest_board_card = min(board_ranks)
 
         if base_hand == "High Card":
-            if max(hero_ranks) == 10 or max(hero_ranks) == 9:
-                specific_hand = f"{self.NOMBRES_SINGULAR[max(hero_ranks)]} Alta"
+            max_hero = max(hero_ranks)
+            if max_hero in (10, 9):
+                specific_hand = f"{self.NOMBRES_SINGULAR[max_hero]} Alta"
             else:
-                specific_hand = f"{self.NOMBRES_SINGULAR[max(hero_ranks)]} Alto"
+                specific_hand = f"{self.NOMBRES_SINGULAR[max_hero]} Alto"
+
+            if min(hero_ranks) > highest_board_card and hero_ranks in self.broadways:
+                if max_hero == 12:
+                    relative_strength = "As alto con Overcard Broadway"
+                else:
+                    relative_strength = "Dos Overcards Broadway"
+            elif max_hero > highest_board_card and hero_ranks[0] in self.broadways:
+                if max_hero == 12:
+                    relative_strength = "Overcard As"
+                else:    
+                    relative_strength = "Una Overcard Broadway"
+            else:
+                relative_strength = "Carta Alta Débil"
             
         elif base_hand == "Pair":
             pair_rank = [r for r, count in rank_counts.items() if count == 2][0]
