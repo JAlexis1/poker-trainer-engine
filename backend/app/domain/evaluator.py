@@ -1,1 +1,432 @@
-# Motor principal para evaluar decisiones
+from collections import Counter
+
+from treys import Evaluator, Card
+import itertools
+
+class HandEvaluator:
+    NOMBRES_PLURAL = {12: 'Ases', 11: 'Reyes', 10: 'Damas', 9: 'Jotas', 8: 'Dieces', 7: 'Nueves', 6: 'Ochos', 5: 'Sietes', 4: 'Seises', 3: 'Cincos', 2: 'Cuatros', 1: 'Treses', 0: 'Doses'}
+    NOMBRES_SINGULAR = {12: 'As', 11: 'Rey', 10: 'Dama', 9: 'Jota', 8: 'Diez', 7: 'Nueve', 6: 'Ocho', 5: 'Siete', 4: 'Seis', 3: 'Cinco', 2: 'Cuatro', 1: 'Tres', 0: 'Dos', -1: 'As'}
+    broadways = {12, 11, 10, 9, 8}  # As, K, Q, J, T
+
+    def __init__(self):
+        self.evaluator = Evaluator()
+
+    def evaluate_hand(self, hero_cards: list[int], board: list[int]) -> dict:
+        hero_ranks = sorted([Card.get_rank_int(c) for c in hero_cards], reverse=True)
+        board_ranks = sorted([Card.get_rank_int(c) for c in board], reverse=True)
+        all_ranks = hero_ranks + board_ranks
+        
+        score = self.evaluator.evaluate(board, hero_cards)
+        rank_class = self.evaluator.get_rank_class(score)
+        base_made_hand = self.evaluator.class_to_string(rank_class)
+
+        specific_hand, relative_strength = self._get_specific_strength(base_made_hand, hero_ranks, board_ranks, all_ranks, hero_cards, board)
+
+        draws = self._get_draws(hero_cards, board, all_ranks)
+
+        return {
+            "treys_score": score,
+            "base_hand": base_made_hand,
+            "specific_hand": specific_hand,
+            "relative_strength": relative_strength,
+            "draws": draws
+        }
+
+    def _has_pocket_pair(self, hero_ranks: list[int]) -> bool:
+        return hero_ranks[0] == hero_ranks[1]
+
+    def _get_specific_strength(self, base_hand: str, hero_ranks: list[int], board_ranks: list[int], all_ranks: list[int], hero_cards: list[int], board: list[int]) -> tuple[str, str]:
+        rank_counts = {r: all_ranks.count(r) for r in set(all_ranks)}
+        specific_hand = base_hand
+        relative_strength = ""
+
+        if not board_ranks:
+            return specific_hand, relative_strength
+
+        highest_board_card = max(board_ranks)
+        lowest_board_card = min(board_ranks)
+
+        if base_hand == "High Card":
+            if max(hero_ranks) == 10 or max(hero_ranks) == 9:
+                specific_hand = f"{self.NOMBRES_SINGULAR[max(hero_ranks)]} Alta"
+            else:
+                specific_hand = f"{self.NOMBRES_SINGULAR[max(hero_ranks)]} Alto"
+            
+        elif base_hand == "Pair":
+            pair_rank = [r for r, count in rank_counts.items() if count == 2][0]
+            specific_hand = f"Par de {self.NOMBRES_PLURAL[pair_rank]}"
+            
+            # 1. POCKET PAIR: Pareja en la mano de Hero
+            if pair_rank in hero_ranks and self._has_pocket_pair(hero_ranks):
+                if pair_rank > highest_board_card:
+                    relative_strength = "Overpair"
+                elif pair_rank < lowest_board_card:
+                    relative_strength = "Underpair"
+                else:
+                    cards_above = [r for r in set(board_ranks) if r > pair_rank]
+                    if len(cards_above) == 1:
+                        relative_strength = "Pocket Pair alta (2da pareja)"
+                    else:
+                        relative_strength = "Pocket Pair media"
+
+            # Hero empareja una carta del board
+            elif pair_rank in hero_ranks:
+                kicker = [r for r in hero_ranks if r != pair_rank][0]
+                # Mejor kicker disponible que no sea el par ni esté en el board
+                available_kickers = [r for r in range(12, -1, -1) if r != pair_rank and r not in board_ranks]
+                has_top_kicker = bool(available_kickers) and kicker == available_kickers[0]
+                
+                if pair_rank == highest_board_card:
+                    if has_top_kicker:
+                        relative_strength = "Top Pair Top Kicker"
+                    elif kicker in self.broadways:
+                        relative_strength = "Top Pair Kicker Alto"
+                    else:
+                        relative_strength = "Top Pair Kicker Débil"
+                        
+                elif pair_rank == lowest_board_card:
+                    relative_strength = "Bottom Pair"
+                else:
+                    if has_top_kicker or kicker in self.broadways:
+                        relative_strength = "Middle Pair Kicker Alto"
+                    else:
+                        relative_strength = "Middle Pair Kicker Débil"
+
+            # Hero no conectó, juega sus dos cartas como kickers
+            else:
+                remaining_board = sorted([r for r in board_ranks if r != pair_rank], reverse=True)
+                max_board_kicker = remaining_board[0] if remaining_board else -1
+                best_hero_kicker = max(hero_ranks)
+                
+                # Cartas disponibles que superan el par y la carta más alta (no par) del board
+                available_overcards = [r for r in range(12, -1, -1) if r != pair_rank and r > max_board_kicker]
+                
+                if best_hero_kicker <= max_board_kicker:
+                    relative_strength = "Par en mesa (kickers dominados)"
+                elif available_overcards and best_hero_kicker == available_overcards[0]:
+                    relative_strength = "Par en mesa con Top Kicker"
+                elif best_hero_kicker in self.broadways:
+                    relative_strength = "Par en mesa con kicker Broadway"
+                else:
+                    relative_strength = "Par en mesa con kicker medio"
+
+        elif base_hand == "Two Pair":
+            pairs = sorted([r for r, count in rank_counts.items() if count >= 2], reverse=True)[:2]
+            specific_hand = f"Doble Par de {self.NOMBRES_PLURAL[pairs[0]]} y {self.NOMBRES_PLURAL[pairs[1]]}"
+            
+            used_hero_cards = sum(1 for carta in hero_ranks if carta in pairs)
+            
+            # Hero usa sus 2 cartas para formar el doble par
+            if used_hero_cards == 2:
+                # Hero tiene pareja de mano (Pocket Pair) + un par en el board
+                if self._has_pocket_pair(hero_ranks):
+                    pocket_rank = hero_ranks[0]
+                    board_pair_rank = [p for p in pairs if p != pocket_rank][0]
+                    unpaired_board = [r for r in board_ranks if r != board_pair_rank]
+                    
+                    if not unpaired_board or pocket_rank > max(unpaired_board):
+                        relative_strength = "Doble par, Overpair con par en mesa"
+                    elif pocket_rank > board_pair_rank:
+                        relative_strength = "Doble par, Pocket Pair alta con par en mesa"
+                    else:
+                        relative_strength = "Doble par, Pocket Pair baja con par en mesa"
+                        
+                # Hero conecta sus 2 cartas distintas con 2 cartas del board
+                else:
+                    unique_board_ranks = sorted(set(board_ranks), reverse=True)
+                    if pairs == unique_board_ranks[:2]:
+                        relative_strength = "Top Doble Par"
+                    elif len(unique_board_ranks) >= 3 and pairs == unique_board_ranks[-2:]:
+                        relative_strength = "Bottom Doble Par"
+                    else:
+                        relative_strength = "Doble par medio"
+                        
+            # Hay un par en la mesa y Hero conecta el otro par con 1 carta
+            elif used_hero_cards == 1:
+                hero_pair = [r for r in hero_ranks if r in pairs][0]
+                board_pair = [p for p in pairs if p != hero_pair][0]
+                unpaired_board = [r for r in board_ranks if r != board_pair]
+                
+                if unpaired_board and hero_pair == max(unpaired_board):
+                    relative_strength = "Top Pair + Par en mesa"
+                elif hero_pair > board_pair:
+                    relative_strength = "Par medio superior + Par en mesa"
+                else:
+                    relative_strength = "Par bajo + Par en mesa"
+                    
+            # Los dos pares ya están en el board (Hero juega el kicker)
+            else:
+                fifth_board_card = [r for r in board_ranks if r not in pairs]
+                max_board_kicker = fifth_board_card[0] if fifth_board_card else -1
+                best_hero_kicker = max(hero_ranks)
+                
+                # Cartas disponibles que no forman parte de los dos pares
+                available_kickers = [r for r in range(12, -1, -1) if r not in pairs]
+                
+                if best_hero_kicker <= max_board_kicker:
+                    relative_strength = "Dos pares en mesa (jugando el board)"
+                elif available_kickers and best_hero_kicker == available_kickers[0]:
+                    relative_strength = "Dos pares en mesa con Top Kicker"
+                elif best_hero_kicker in self.broadways:
+                    relative_strength = "Dos pares en mesa con Kicker Alto"
+                else:
+                    relative_strength = "Dos pares en mesa con Kicker Débil"
+
+        elif base_hand == "Three of a Kind":
+            three_rank = [r for r, count in rank_counts.items() if count == 3][0]
+            specific_hand = f"Trío de {self.NOMBRES_PLURAL[three_rank]}"
+            
+            # SET: Hero tiene pareja de mano y conecta 1 en el board
+            if three_rank in hero_ranks and self._has_pocket_pair(hero_ranks):
+                if three_rank == max(board_ranks):
+                    relative_strength = "Top Set"
+                elif three_rank == min(board_ranks):
+                    relative_strength = "Bottom Set"
+                else:
+                    relative_strength = "Middle Set"
+                    
+            # TRIPS: Hay pareja en el board y Hero tiene la tercera carta
+            elif three_rank in hero_ranks:
+                kicker = [r for r in hero_ranks if r != three_rank][0]
+                available_kickers = [r for r in range(12, -1, -1) if r != three_rank and r not in board_ranks]
+                
+                if available_kickers and kicker == available_kickers[0]:
+                    relative_strength = "Trips con Top Kicker"
+                elif kicker in self.broadways:
+                    relative_strength = "Trips con Kicker Alto"
+                else:
+                    relative_strength = "Trips con Kicker Bajo"
+                    
+            else: # Trío en mesa
+                remaining_board = [r for r in board_ranks if r != three_rank]
+                max_board_kicker = max(remaining_board) if remaining_board else -1
+                best_hero_kicker = max(hero_ranks)
+                
+                # Cartas disponibles que superan tanto al board como al trío (para saber si tenemos el mejor kicker posible)
+                available_overcards = [r for r in range(12, -1, -1) if r != three_rank and r > max_board_kicker]
+                
+                if best_hero_kicker < max_board_kicker:
+                    relative_strength = "Trío en mesa (jugando el board)"
+                elif available_overcards and best_hero_kicker == available_overcards[0]:
+                    relative_strength = "Trío en mesa con Top Kicker"
+                elif best_hero_kicker in self.broadways:
+                    relative_strength = "Trío en mesa con Kicker Alto"
+                else:
+                    relative_strength = "Trío en mesa con Kicker Débil"
+
+        elif base_hand == "Straight":
+            ranks_set = set(all_ranks)
+            if 12 in ranks_set:
+                ranks_set.add(-1)
+                
+            straight_window = []
+            for top in range(12, 2, -1):
+                window = {top, top - 1, top - 2, top - 3, top - 4}
+                if window.issubset(ranks_set):
+                    straight_window = list(window)
+                    break
+                    
+            top_straight_rank = max(straight_window)
+            min_straight_rank = min(straight_window)
+            specific_hand = f"Escalera desde {self.NOMBRES_SINGULAR[min_straight_rank]} a {self.NOMBRES_SINGULAR[top_straight_rank]}"
+            
+            board_set = set(board_ranks)
+            if 12 in board_set:
+                board_set.add(-1)
+                
+            hero_straight_cards = [
+                r for r in hero_ranks 
+                if (r in straight_window and r not in board_set) or (r == 12 and -1 in straight_window and -1 not in board_set)
+            ]
+             
+            possible_straight_tops = []
+            for top in range(12, 2, -1):
+                window = {top, top - 1, top - 2, top - 3, top - 4}    
+                if len(window.intersection(board_set)) >= 3:
+                    possible_straight_tops.append(top)
+
+            nuts_top = possible_straight_tops[0]
+            lowest_top = possible_straight_tops[-1]
+
+            if not hero_straight_cards:
+                if top_straight_rank == nuts_top:
+                    relative_strength = "Escalera en mesa (Nuts)"
+                else:
+                    relative_strength = "Escalera en mesa"
+            else:
+                if len(possible_straight_tops) == 1 or top_straight_rank == nuts_top:
+                    relative_strength = "La mejor escalera"
+                elif top_straight_rank == lowest_top:
+                    relative_strength = "Escalera Baja"
+                else:
+                    relative_strength = "Escalera Media"
+
+        elif base_hand == "Flush":
+            all_cards = hero_cards + board
+            suits = [Card.get_suit_int(c) for c in all_cards]
+            flush_suit = [s for s in set(suits) if suits.count(s) >= 5][0]
+            
+            all_flush_ranks = sorted([Card.get_rank_int(c) for c in all_cards if Card.get_suit_int(c) == flush_suit], reverse=True)
+            hero_flush_ranks = sorted([Card.get_rank_int(c) for c in hero_cards if Card.get_suit_int(c) == flush_suit], reverse=True)
+            board_flush_ranks = sorted([Card.get_rank_int(c) for c in board if Card.get_suit_int(c) == flush_suit], reverse=True)
+
+            top_5_flush = all_flush_ranks[:5]
+            top_flush_card = top_5_flush[0]
+            if top_flush_card in (10, 9):  # Q o J
+                specific_hand = f"Color a la {self.NOMBRES_SINGULAR[top_flush_card]}"
+            else:
+                specific_hand = f"Color al {self.NOMBRES_SINGULAR[top_flush_card]}"
+            
+            hero_plays_flush = bool(hero_flush_ranks) and (
+                len(board_flush_ranks) < 5 or hero_flush_ranks[0] > board_flush_ranks[4]
+            )
+            
+            if not hero_plays_flush:
+                relative_strength = "Color en mesa"
+            else:
+                available_flush_ranks = [r for r in range(12, -1, -1) if r not in board_flush_ranks]
+                
+                max_hero_flush = hero_flush_ranks[0]
+                effective_rank_pos = available_flush_ranks.index(max_hero_flush)
+                
+                if effective_rank_pos == 0:
+                        relative_strength = "Color a las Nuts"
+                        
+                elif effective_rank_pos == 1:
+                    relative_strength = "Second Nuts (2do mejor color)"
+                    
+                elif max_hero_flush in self.broadways or effective_rank_pos <= 3:
+                    relative_strength = "Color Alto"
+                    
+                elif max_hero_flush >= 6:
+                    relative_strength = "Color Medio"
+                    
+                else:
+                    relative_strength = "Color Bajo"
+
+        elif base_hand == "Full House":
+            trios = sorted([r for r, count in rank_counts.items() if count >= 3], reverse=True)
+            trio_rank = trios[0]
+            
+            available_pairs = sorted([r for r, count in rank_counts.items() if count >= 2 and r != trio_rank], reverse=True)
+            pair_rank = available_pairs[0]
+            
+            specific_hand = f"Full House de {self.NOMBRES_PLURAL[trio_rank]} y {self.NOMBRES_PLURAL[pair_rank]}"
+            
+            board_counts = Counter(board_ranks)
+            board_trio = [r for r, c in board_counts.items() if c >= 3]
+            board_pairs = sorted([r for r, c in board_counts.items() if c == 2], reverse=True)
+            
+            # 1. El trío ya está en la mesa (ej. Board 8-8-8-K-2) -> Todo depende del par
+            if board_trio and board_trio[0] == trio_rank:
+              if pair_rank not in hero_ranks:
+                if trio_rank == 12 and pair_rank == 11:  # Board A-A-A-K-K
+                  relative_strength = "Full House en mesa (Nuts)"
+                else:
+                  relative_strength = "Full House en mesa"
+              else:
+                unpaired_board = [r for r in board_ranks if r != trio_rank]
+                max_unpaired_board = max(unpaired_board, default=-1)
+                best_possible_pair = max(
+                    [r for r in range(12, -1, -1) if r != trio_rank]
+                )
+
+                if pair_rank == best_possible_pair:
+                  relative_strength = "Full House con trío en mesa (Top Pair)" # muy fuerte, pero no son las nuts necesariamente
+                elif pair_rank >= max_unpaired_board and pair_rank in self.broadways:
+                  relative_strength = (
+                      "Full House con trío en mesa (Par Superior)"
+                  )
+                else:
+                  relative_strength = (
+                      "Full House con trío en mesa (Par Débil)"
+                  )
+                        
+            # 2. Hero forma el trío con su mano (Set o Trips convertidos)
+            else:
+                # Es Under Full si existe una pareja en el board mayor que nuestro trío
+                if board_pairs and board_pairs[0] > trio_rank:
+                    relative_strength = "Under Full House"
+                else:
+                    relative_strength = "Full House Fuerte"
+
+        elif base_hand == "Four of a Kind":
+            poker_rank = [r for r, count in rank_counts.items() if count == 4][0]
+            specific_hand = f"Póker de {self.NOMBRES_PLURAL[poker_rank]}"
+            
+            # 1. Hero tiene al menos 1 carta del póker
+            if poker_rank in hero_ranks:
+                relative_strength = "Póker conectado" # no las nuts absolutas necesariamente, pero no se va a foldear
+                
+            # 2. Las 4 cartas del póker están en la mesa -> Todo se decide por el kicker (5ª carta)
+            else:
+                remaining_board = [r for r in board_ranks if r != poker_rank]
+                max_board_kicker = remaining_board[0] if remaining_board else -1
+                best_hero_kicker = max(hero_ranks)
+                
+                # Mejor kicker posible disponible que no sea la carta del póker
+                best_possible_kicker = max([r for r in range(12, -1, -1) if r != poker_rank])
+                
+                if best_hero_kicker <= max_board_kicker:
+                    if max_board_kicker == best_possible_kicker:
+                        relative_strength = "Póker y Top kicker en mesa (Nuts en mesa)"
+                    elif max_board_kicker in self.broadways:
+                        relative_strength = "Póker en mesa con broadway (jugando el board)"
+                    else:
+                        relative_strength = "Póker en mesa (jugando el board)"
+                elif best_hero_kicker == best_possible_kicker:
+                    relative_strength = "Póker en mesa con Top Kicker (Nuts)"
+                elif best_hero_kicker in self.broadways:
+                    relative_strength = "Póker en mesa con Kicker Alto"
+                else:
+                    relative_strength = "Póker en mesa con Kicker Débil"
+
+        elif base_hand == "Straight Flush":
+            all_cards = hero_cards + board
+            suits = [Card.get_suit_int(c) for c in all_cards]
+            flush_suit = [s for s in set(suits) if suits.count(s) >= 5][0]
+            
+            sf_ranks = {Card.get_rank_int(c) for c in all_cards if Card.get_suit_int(c) == flush_suit}
+            if 12 in sf_ranks:
+                sf_ranks.add(-1)
+                
+            top_sf_rank = 12
+            sf_window = set()
+            for top in range(12, 2, -1):
+                window = {top, top - 1, top - 2, top - 3, top - 4}
+                if window.issubset(sf_ranks):
+                    top_sf_rank = top
+                    sf_window = window
+                    break
+
+            min_sf_rank = min(sf_window)
+            if top_sf_rank == 12:
+                specific_hand = "Escalera Real (Nuts Absolutas)"
+            else:
+                specific_hand = f"Escalera de Color desde {self.NOMBRES_SINGULAR[min_sf_rank]} a {self.NOMBRES_SINGULAR[top_sf_rank]}"
+
+            board_sf_ranks = {Card.get_rank_int(c) for c in board if Card.get_suit_int(c) == flush_suit}
+            if 12 in board_sf_ranks:
+                board_sf_ranks.add(-1)
+            
+            # La escalera de color ya está en la mesa
+            if sf_window.issubset(board_sf_ranks):
+                if top_sf_rank == 12:
+                    relative_strength = "Escalera Real en mesa (Nuts)"
+                else:
+                    relative_strength = "Escalera de Color en mesa"
+                    
+            # Hero aporta al menos 1 carta a la escalera de color
+            else:
+                # Verificar si es la escalera de color más alta posible en ese board
+                possible_sf_tops = [
+                    top for top in range(12, 2, -1)
+                    if len({top, top - 1, top - 2, top - 3, top - 4}.intersection(board_sf_ranks)) >= 3
+                ]
+                
+                if (possible_sf_tops and top_sf_rank == possible_sf_tops[0]):
+                    relative_strength = "Escalera de Color (Nuts)"
+                else:
+                    relative_strength = "Escalera de Color Conectada"
+                    
+        return specific_hand, relative_strength
