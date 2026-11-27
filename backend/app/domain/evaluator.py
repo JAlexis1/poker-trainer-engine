@@ -579,8 +579,11 @@ class HandEvaluator:
         is_paired = board_texture["is_paired"]
 
         all_suits = [Card.get_suit_int(c) for c in all_cards]
-        hero_suits = {Card.get_suit_int(c) for c in hero_cards}
 
+        hero_flush_draw = None
+        board_flush_draw = None
+
+        # Proyectos de color y escalera de color
         for suit in set(all_suits):
             suit_count = all_suits.count(suit)
             if suit_count >= 4:
@@ -617,21 +620,17 @@ class HandEvaluator:
                             else:
                                 hero_sf = True
 
-                has_any_sf_draw = True
                 if hero_royal:
-                    draws.append("Royal Flush Draw")
+                    hero_flush_draw = "Royal Flush Draw"
                 elif hero_sf:
-                    draws.append("Straight Flush Draw")
+                    hero_flush_draw = "Straight Flush Draw"
                 elif board_royal:
-                    draws.append("Royal Flush Draw en mesa")
+                    board_flush_draw = "Royal Flush Draw en mesa"
                 elif board_sf:
-                    draws.append("Straight Flush Draw en mesa")
-                else:
-                    has_any_sf_draw = False
-
-                if suit_count == 4 and base_hand != "Flush" and not has_any_sf_draw:
-                    if board_texture["four_flush"] and suit not in hero_suits:
-                        draws.append("Flush Draw en mesa")
+                    board_flush_draw = "Straight Flush Draw en mesa"
+                elif suit_count == 4 and base_hand != "Flush":
+                    if board_texture["four_flush"]:
+                        board_flush_draw = "Flush Draw en mesa"
                     else:
                         hero_suit_ranks = [
                             Card.get_rank_int(c)
@@ -647,13 +646,21 @@ class HandEvaluator:
                             [r for r in range(12, -1, -1) if r not in board_suit_ranks]
                         )
 
-                        if max(hero_suit_ranks) == best_available and not is_paired:
-                            draws.append("Nut Flush Draw")
+                        if max(hero_suit_ranks) == best_available:
+                            if not is_paired:
+                                hero_flush_draw = "Nut Flush Draw"
+                            else:
+                                hero_flush_draw = "Mejor Flush Draw"
                         else:
-                            draws.append("Flush Draw")
-
+                            if max(hero_suit_ranks) in self.broadways:
+                                hero_flush_draw = "Flush Draw Alto"
+                            else:
+                                hero_flush_draw = "Flush Draw"
                 break
 
+        hero_straight_draw = None
+        board_straight_draw = None
+        # Proyectos de escalera
         if base_hand not in ("Straight", "Flush"):
             ranks_set = set(all_ranks)
             board_set = {Card.get_rank_int(c) for c in board}
@@ -682,15 +689,34 @@ class HandEvaluator:
                 if len(hero_outs) >= 2:
                     sorted_outs = sorted(hero_outs)
                     if (sorted_outs[-1] - sorted_outs[0]) <= 4:
-                        draws.append("Double Gutshot Straight Draw")
+                        hero_straight_draw = "Double Gutshot"
                     else:
-                        draws.append("Open-Ended Straight Draw (OESD)")
+                        hero_straight_draw = "OESD"
                 else:
-                    draws.append("Gutshot Straight Draw")
+                    hero_straight_draw = "Gutshot"
             elif board_only_outs:
                 if len(board_only_outs) >= 2:
-                    draws.append("Open-Ended Straight Draw en mesa")
+                    board_straight_draw = "Open-Ended Straight Draw en mesa"
                 else:
-                    draws.append("Gutshot Straight Draw en mesa")
+                    board_straight_draw = "Gutshot Straight Draw en mesa"
+
+        # determinar combinación de proyectos
+        if hero_flush_draw and hero_straight_draw:
+            draws.append(f"Combo Draw ({hero_flush_draw} + {hero_straight_draw})")
+        else:
+            if hero_flush_draw:
+                draws.append(hero_flush_draw)
+            elif board_flush_draw:
+                draws.append(board_flush_draw)
+
+            if hero_straight_draw:
+                nombres_escalera = {
+                    "OESD": "Open-Ended Straight Draw (OESD)",
+                    "Double Gutshot": "Double Gutshot Straight Draw",
+                    "Gutshot": "Gutshot Straight Draw",
+                }
+                draws.append(nombres_escalera[hero_straight_draw])
+            elif board_straight_draw:
+                draws.append(board_straight_draw)
 
         return draws
