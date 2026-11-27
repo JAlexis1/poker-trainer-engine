@@ -18,17 +18,19 @@ class HandEvaluator:
         
         score = self.evaluator.evaluate(board, hero_cards)
         rank_class = self.evaluator.get_rank_class(score)
+        board_texture = self.get_board_texture(board)
         base_made_hand = self.evaluator.class_to_string(rank_class)
 
         specific_hand, relative_strength = self._get_specific_strength(base_made_hand, hero_ranks, board_ranks, all_ranks, hero_cards, board)
 
-        draws = self._get_draws(hero_cards, board, all_ranks)
+        draws = self._get_draws(hero_cards, board, base_made_hand, board_texture)
 
         return {
             "treys_score": score,
             "base_hand": base_made_hand,
             "specific_hand": specific_hand,
             "relative_strength": relative_strength,
+            "board_texture": board_texture,
             "draws": draws
         }
 
@@ -430,3 +432,108 @@ class HandEvaluator:
                     relative_strength = "Escalera de Color Conectada"
                     
         return specific_hand, relative_strength
+
+    def get_board_texture(self, board: list[int]) -> dict:
+        if not board:
+            return {}
+
+        ranks = sorted([Card.get_rank_int(c) for c in board], reverse=True)
+        suits = [Card.get_suit_int(c) for c in board]
+
+        rank_counts = Counter(ranks)
+        suit_counts = Counter(suits)
+
+        # 1. PALOS (Color)
+        max_suit = max(suit_counts.values())
+        if max_suit == 1:
+            suit_texture = "Rainbow"
+        elif max_suit == 2:
+            suit_texture = "Two-tone"
+        elif max_suit == 3:
+            suit_texture = "Monotone"
+        elif max_suit == 4:
+            suit_texture = "4-Flush"
+        else:
+            suit_texture = "5-Flush"
+
+        # 2. EMPAREJAMIENTO
+        counts_values = sorted(rank_counts.values(), reverse=True)
+        if counts_values[0] >= 4:
+            pair_texture = "Quads en mesa"
+        elif (
+            counts_values[0] == 3
+            and len(counts_values) > 1
+            and counts_values[1] == 2
+        ):
+            pair_texture = "Full House en mesa"
+        elif counts_values[0] == 3:
+            pair_texture = "Trips en mesa"
+        elif (
+            counts_values[0] == 2
+            and len(counts_values) > 1
+            and counts_values[1] == 2
+        ):
+            pair_texture = "Two Pair en mesa"
+        elif counts_values[0] == 2:
+            pair_texture = "Paired"
+        else:
+            pair_texture = "Unpaired"
+
+        # 3. CONECTIVIDAD
+        board_set = set(ranks)
+        if 12 in board_set:
+            board_set.add(-1)
+
+        max_window_hits = max(
+            len({top, top - 1, top - 2, top - 3, top - 4}.intersection(board_set))
+            for top in range(12, 2, -1)
+        )
+
+        if max_window_hits == 5:
+            straight_texture = "Escalera en mesa"
+        elif max_window_hits == 4:
+            straight_texture = "Escalera a 1 carta"
+        elif max_window_hits == 3:
+            straight_texture = "Escalera posible"
+        elif max_window_hits == 2:
+            straight_texture = "Semi-conectado"
+        else:
+            straight_texture = "Desconectado"
+
+        # 4. ALTURA DEL BOARD
+        broadway_count = sum(1 for r in ranks if r in self.broadways)
+        if broadway_count >= 2 or ranks[0] >= 11:
+            height_texture = "Alto"
+        elif ranks[0] <= 6:
+            height_texture = "Bajo"
+        else:
+            height_texture = "Medio"
+
+        # 5. Coordinado (escaleras y/o colores hechos) / Conectado (proyectos) / Seco (sin proyectos)
+        is_paired = counts_values[0] >= 2
+        flush_possible = max_suit >= 3
+        straight_possible = max_window_hits >= 3
+
+        has_flush_draw_texture = max_suit == 2
+        has_straight_draw_texture = max_window_hits == 2
+
+        if flush_possible or straight_possible:
+            overall = "Coordinado"
+        elif has_flush_draw_texture or has_straight_draw_texture:
+            overall = "Conectado"
+        else:
+            overall = "Seco"
+
+        return {
+            "overall": overall,
+            "suits": suit_texture,
+            "pairing": pair_texture,
+            "connectivity": straight_texture,
+            "height": height_texture,
+            "is_paired": is_paired,
+            "flush_possible": flush_possible,
+            "four_flush": max_suit >= 4,
+            "straight_possible": straight_possible,
+            "four_straight": max_window_hits >= 4,
+        }
+
