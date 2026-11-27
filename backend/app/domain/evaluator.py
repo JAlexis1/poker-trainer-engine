@@ -1,7 +1,6 @@
 from collections import Counter
 
 from treys import Evaluator, Card
-import itertools
 
 class HandEvaluator:
     NOMBRES_PLURAL = {12: 'Ases', 11: 'Reyes', 10: 'Damas', 9: 'Jotas', 8: 'Dieces', 7: 'Nueves', 6: 'Ochos', 5: 'Sietes', 4: 'Seises', 3: 'Cincos', 2: 'Cuatros', 1: 'Treses', 0: 'Doses'}
@@ -23,7 +22,7 @@ class HandEvaluator:
 
         specific_hand, relative_strength = self._get_specific_strength(base_made_hand, hero_ranks, board_ranks, all_ranks, hero_cards, board)
 
-        draws = self._get_draws(hero_cards, board, base_made_hand, board_texture)
+        draws = self._get_draws(hero_cards, board, all_ranks, base_made_hand, board_texture)
 
         return {
             "treys_score": score,
@@ -537,3 +536,139 @@ class HandEvaluator:
             "four_straight": max_window_hits >= 4,
         }
 
+    def _get_draws(
+        self,
+        hero_cards: list[int],
+        board: list[int],
+        all_ranks: list[int],
+        base_hand: str,
+        board_texture: dict,
+    ) -> list[str]:
+
+        if len(board) >= 5 or base_hand in (
+            "Straight Flush",
+            "Four of a Kind",
+            "Full House",
+        ):
+            return []
+
+        draws = []
+        all_cards = hero_cards + board
+        is_paired = board_texture["is_paired"]
+
+        all_suits = [Card.get_suit_int(c) for c in all_cards]
+        hero_suits = {Card.get_suit_int(c) for c in hero_cards}
+
+        for suit in set(all_suits):
+            suit_count = all_suits.count(suit)
+            if suit_count >= 4:
+                sf_ranks = {
+                    Card.get_rank_int(c)
+                    for c in all_cards
+                    if Card.get_suit_int(c) == suit
+                }
+                board_sf_ranks = {
+                    Card.get_rank_int(c)
+                    for c in board
+                    if Card.get_suit_int(c) == suit
+                }
+                if 12 in sf_ranks:
+                    sf_ranks.add(-1)
+                if 12 in board_sf_ranks:
+                    board_sf_ranks.add(-1)
+
+                hero_royal, hero_sf = False, False
+                board_royal, board_sf = False, False
+
+                for top in range(12, 2, -1):
+                    window = {top, top - 1, top - 2, top - 3, top - 4}
+                    if len(window - sf_ranks) == 1:
+                        is_board_only = len(window.intersection(board_sf_ranks)) == 4
+                        if top == 12:
+                            if is_board_only:
+                                board_royal = True
+                            else:
+                                hero_royal = True
+                        else:
+                            if is_board_only:
+                                board_sf = True
+                            else:
+                                hero_sf = True
+
+                has_any_sf_draw = True
+                if hero_royal:
+                    draws.append("Royal Flush Draw")
+                elif hero_sf:
+                    draws.append("Straight Flush Draw")
+                elif board_royal:
+                    draws.append("Royal Flush Draw en mesa")
+                elif board_sf:
+                    draws.append("Straight Flush Draw en mesa")
+                else:
+                    has_any_sf_draw = False
+
+                if suit_count == 4 and base_hand != "Flush" and not has_any_sf_draw:
+                    if board_texture["four_flush"] and suit not in hero_suits:
+                        draws.append("Flush Draw en mesa")
+                    else:
+                        hero_suit_ranks = [
+                            Card.get_rank_int(c)
+                            for c in hero_cards
+                            if Card.get_suit_int(c) == suit
+                        ]
+                        board_suit_ranks = [
+                            Card.get_rank_int(c)
+                            for c in board
+                            if Card.get_suit_int(c) == suit
+                        ]
+                        best_available = max(
+                            [r for r in range(12, -1, -1) if r not in board_suit_ranks]
+                        )
+
+                        if max(hero_suit_ranks) == best_available and not is_paired:
+                            draws.append("Nut Flush Draw")
+                        else:
+                            draws.append("Flush Draw")
+
+                break
+
+        if base_hand not in ("Straight", "Flush"):
+            ranks_set = set(all_ranks)
+            board_set = {Card.get_rank_int(c) for c in board}
+            if 12 in ranks_set:
+                ranks_set.add(-1)
+            if 12 in board_set:
+                board_set.add(-1)
+
+            hero_outs = set()
+            board_only_outs = set()
+
+            for top in range(12, 2, -1):
+                window = {top, top - 1, top - 2, top - 3, top - 4}
+                missing = window - ranks_set
+
+                if len(missing) == 1:
+                    missing_card = next(iter(missing))
+                    out_rank = 12 if missing_card == -1 else missing_card
+
+                    if len(window.intersection(board_set)) == 4:
+                        board_only_outs.add(out_rank)
+                    else:
+                        hero_outs.add(out_rank)
+
+            if hero_outs:
+                if len(hero_outs) >= 2:
+                    sorted_outs = sorted(hero_outs)
+                    if (sorted_outs[-1] - sorted_outs[0]) <= 4:
+                        draws.append("Double Gutshot Straight Draw")
+                    else:
+                        draws.append("Open-Ended Straight Draw (OESD)")
+                else:
+                    draws.append("Gutshot Straight Draw")
+            elif board_only_outs:
+                if len(board_only_outs) >= 2:
+                    draws.append("Open-Ended Straight Draw en mesa")
+                else:
+                    draws.append("Gutshot Straight Draw en mesa")
+
+        return draws
