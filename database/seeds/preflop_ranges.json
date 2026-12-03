@@ -18,5 +18,133 @@
   {
     "_id": "OR_SB",
     "notation": "AA-22,AKs-A2s,KQs-K2s,QJs-Q2s,JTs-J2s,T9s-T6s,98s-96s,87s-85s,76s-74s,65s-63s,54s-53s,43s-42s,32s,AKo-A2o,KQo-K7o,QJo-Q8o,JTo-J8o,T9o-T8o,98o-97o,87o,76o,65o,54o"
+  },
+  {
+    "_id": "BTN_VS_EARLY_CALL",
+    "notation": "TT-88,AQs,QJs,JTs,AQo"
+  },
+  {
+    "_id": "BTN_VS_EARLY_3BET",
+    "notation": "AA-JJ,AKs,AJs-ATs,KQs-KJs,AKo,AJo,KQo"
+  },
+  {
+    "_id": "BTN_VS_CO_CALL",
+    "notation": "99-77,AJs,KJs,QJs-QTs,JTs,AQo"
+  },
+  {
+    "_id": "BTN_VS_CO_3BET",
+    "notation": "AA-TT,AKs-AQs,ATs,KQs,KTs,AKo,AJo,KQo"
+  },
+  {
+    "_id": "CO_VS_EARLY_CALL",
+    "notation": "JJ-99,AQs,QJs"
+  },
+  {
+    "_id": "CO_VS_EARLY_3BET",
+    "notation": "AA-QQ,AKs,AJs-ATs,KQs-KJs,AKo-AQo"
+  },
+  {
+    "_id": "MP_VS_UTG_CALL",
+    "notation": "JJ-99,AQs"
+  },
+  {
+    "_id": "MP_VS_UTG_3BET",
+    "notation": "AA-QQ,AKs,AJs-ATs,KQs,AKo-AQo"
+  },
+  {
+    "_id": "BB_VS_CO_CALL",
+    "notation": "88-22,A9s-A2s,KTs-K9s,QJs-Q9s,JTs-J9s,T9s-T8s,98s-97s,87s,76s,65s,ATo,KJo-KTo,QJo"
+  },
+  {
+    "_id": "BB_VS_CO_3BET",
+    "notation": "AA-99,AKs-ATs,KQs-KJs,AKo-AJo,KQo"
+  },
+  {
+    "_id": "BB_VS_BTN_CALL",
+    "notation": "88-22,A9s-A2s,KTs-K2s,QJs-Q7s,JTs-J7s,T9s-T7s,98s-97s,87s-86s,76s-75s,65s-64s,54s,ATo-A8o,A5o-A4o,KJo-K9o,QJo-QTo,JTo"
+  },
+  {
+    "_id": "BB_VS_BTN_3BET",
+    "notation": "AA-99,AKs-ATs,KQs-KJs,AKo-AJo,KQo"
+  },
+  {
+    "_id": "BB_VS_SB_CALL",
+    "notation": "88-22,A9s-A2s,KTs-K2s,QJs-Q2s,JTs-J6s,T9s-T6s,98s-96s,87s-86s,76s-75s,65s-64s,54s-53s,43s,ATo-A2o,KJo-K9o,QJo-Q9o,JTo-J9o,T9o,98o,87o"
+  },
+  {
+    "_id": "BB_VS_SB_3BET",
+    "notation": "AA-99,AKs-ATs,KQs-KJs,AKo-AJo,KQo"
+  },
+  {
+    "_id": "BB_VS_EARLY_CALL",
+    "notation": "TT-22,AJs-A2s,KQs-KTs,QJs-QTs,JTs,T9s,98s,87s,76s,65s,AQo-AJo,KQo"
+  },
+  {
+    "_id": "BB_VS_EARLY_3BET",
+    "notation": "AA-JJ,AKs-AQs,AKo"
+  },
+  {
+    "_id": "SB_VS_EARLY_CALL",
+    "notation": "TT-22,AJs-ATs,KQs-KJs,QJs,JTs,AQo-AJo,KQo"
+  },
+  {
+    "_id": "SB_VS_EARLY_3BET",
+    "notation": "AA-JJ,AKs-AQs,AKo"
+  },
+  {
+    "_id": "SB_VS_CO_CALL",
+    "notation": "99-55,A9s,KTs-K9s,QJs-Q9s,JTs-J9s,T9s,ATo,KJo"
+  },
+  {
+    "_id": "SB_VS_CO_3BET",
+    "notation": "AA-TT,AKs-ATs,KQs-KJs,AKo-AJo,KQo"
+  },
+  {
+    "_id": "SB_VS_BTN_CALL",
+    "notation": "77-55,A9s,K9s,Q9s,J9s,T9s,KTo,QJo"
+  },
+  {
+    "_id": "SB_VS_BTN_3BET",
+    "notation": "AA-88,AKs-ATs,KQs-KTs,QJs-QTs,JTs,AKo-ATo,KQo-KJo"
+  },
+  {
+    "_id": "BTN_VS_3BET_CALL",
+    "notation": "JJ-22,AQs-ATs,A5s-A4s,KQs-KTs,QJs-QTs,JTs,T9s,98s,87s,76s,AQo-AJo,KQo-KJo"
+  },
+  {
+    "_id": "BTN_VS_3BET_4BET",
+    "notation": "AA-QQ,AKs,AKo"
+  },
+  {
+    "_id": "SB_VS_3BET_CALL",
+    "notation": "TT-22,AQs-ATs,KQs-KTs,QJs-QTs,JTs,T9s,98s,87s,AQo-ATo,KQo-KJo"
+  },
+  {
+    "_id": "SB_VS_3BET_4BET",
+    "notation": "AA-JJ,AKs,AKo"
+  },
+  {
+    "_id": "CO_VS_3BET_CALL",
+    "notation": "JJ-88,AQs-ATs,KQs-KJs,AQo-AJo,KQo"
+  },
+  {
+    "_id": "CO_VS_3BET_4BET",
+    "notation": "AA-QQ,AKs,AKo"
+  },
+  {
+    "_id": "MP_VS_3BET_CALL",
+    "notation": "QQ-88,AKs-AJs,KQs,AKo-AQo"
+  },
+  {
+    "_id": "MP_VS_3BET_4BET",
+    "notation": "AA-KK"
+  },
+  {
+    "_id": "UTG_VS_3BET_CALL",
+    "notation": "QQ-99,AKs-AQs,AKo"
+  },
+  {
+    "_id": "UTG_VS_3BET_4BET",
+    "notation": "AA-KK"
   }
 ]
