@@ -6,22 +6,40 @@ from typing import Any, Literal
 
 ActionType = Literal["fold", "call", "raise"]
 InitiativeHolder = Literal["hero", "villain", "none"]
+Position6Max = Literal["SB", "BB", "UTG", "MP", "CO", "BTN"]
+
+POSTFLOP_POSITION_ORDER: dict[str, int] = {
+    "SB": 0,
+    "BB": 1,
+    "UTG": 2,
+    "MP": 3,
+    "CO": 4,
+    "BTN": 5,
+}
 
 
 @dataclass
 class EvaluationContext:
+    """Datos completos del escenario necesarios para evaluar una decisión postflop (estándar 100 BB)."""
     hero_cards: list[str]
     board: list[str]
     street: Literal["flop", "turn", "river"]
-    hero_position: str
-    villain_position: str
+    hero_position: Position6Max
+    villain_position: Position6Max
     initiative: InitiativeHolder            # Quién posee la iniciativa ("hero", "villain", "none")
     pot_size: float                         # Bote total antes de la decisión de Hero (incluye apuesta rival si existe)
     to_call: float                          # Cantidad a igualar por Hero (0.0 si el villano pasó o no ha sido su turno)
-    effective_stack: float                  # Stack efectivo en BB
     pot_odds: float                         # Calculado por PotOddsCalculator
     villain_preflop_range: list[list[str]]  # Combos en texto ["Ah", "Kd"] desde RangeRepository
     hand_analysis: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def hero_in_position(self) -> bool:
+        """Determina si Hero actúa después del villano en postflop (mesa 6-max)."""
+        hero_order = POSTFLOP_POSITION_ORDER.get(self.hero_position.upper(), 0)
+        villain_order = POSTFLOP_POSITION_ORDER.get(self.villain_position.upper(), 0)
+        return hero_order > villain_order
+
 
 @dataclass
 class StrategyEvaluationResult:
@@ -36,7 +54,6 @@ class StrategyEvaluationResult:
 
 
 class BaseStrategy(ABC):
-
     # Margen en BB para considerar una segunda acción como estratégicamente aceptable
     ACCEPTABLE_EV_MARGIN: float = 0.50
 
@@ -59,7 +76,6 @@ class BaseStrategy(ABC):
     def estimate_fold_equity(
         self,
         context: EvaluationContext,
-        filtered_range: list[list[str]],
         villain_call_cost: float,
     ) -> float:
         """Estima la probabilidad de fold del villano ante un Raise de Hero."""
