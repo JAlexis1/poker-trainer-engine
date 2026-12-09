@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 ActionType = Literal["fold", "call", "raise"]
+VillainStreetAction = Literal["bet", "check", "call", "raise"]
 InitiativeHolder = Literal["hero", "villain", "none"]
 Position6Max = Literal["SB", "BB", "UTG", "MP", "CO", "BTN"]
 
@@ -19,18 +20,28 @@ POSTFLOP_POSITION_ORDER: dict[str, int] = {
 
 
 @dataclass
+class StreetHistory:
+    """Registro de una calle previa para filtrar progresivamente el rango del villano."""
+    street: Literal["flop", "turn"]
+    board_cards: list[str]                  # 3 cartas en flop, 4 cartas en turn
+    villain_action: VillainStreetAction     # Acción que realizó el villano en esa calle
+    initiative: InitiativeHolder            # Quién tenía la iniciativa al iniciar esa calle
+
+
+@dataclass
 class EvaluationContext:
     """Datos completos del escenario necesarios para evaluar una decisión postflop (estándar 100 BB)."""
     hero_cards: list[str]
-    board: list[str]
+    board: list[str]                        # Cartas comunitarias actuales (3, 4 o 5 cartas)
     street: Literal["flop", "turn", "river"]
     hero_position: Position6Max
     villain_position: Position6Max
-    initiative: InitiativeHolder            # Quién posee la iniciativa ("hero", "villain", "none")
-    pot_size: float                         # Bote total antes de la decisión de Hero (incluye apuesta rival si existe)
-    to_call: float                          # Cantidad a igualar por Hero (0.0 si el villano pasó o no ha sido su turno)
-    pot_odds: float                         # Calculado por PotOddsCalculator
-    villain_preflop_range: list[list[str]]  # Combos en texto ["Ah", "Kd"] desde RangeRepository
+    initiative: InitiativeHolder            # Iniciativa en la calle actual
+    pot_size: float
+    to_call: float
+    pot_odds: float
+    villain_preflop_range: list[list[str]]
+    previous_streets: list[StreetHistory] = field(default_factory=list)
     hand_analysis: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -45,16 +56,17 @@ class EvaluationContext:
 class StrategyEvaluationResult:
     """Resultado estructurado de la evaluación para el orquestador y el módulo de feedback."""
     recommended_action: ActionType
-    acceptable_actions: list[ActionType]    # Acciones con EV cercano al óptimo dentro del margen permitido
-    action_evs: dict[ActionType, float]     # {"fold": 0.0, "call": 5.66, "raise": 4.90}
-    equity: float                           # Equity de Hero frente al rango filtrado del villano
-    fold_equity: float                      # Fold equity estimado ante un Raise de Hero
-    filtered_range_count: int               # Número de combinaciones activas del villano tras el filtrado
-    strategy_name: str                      # Nombre de la estrategia aplicada
+    acceptable_actions: list[ActionType]
+    action_evs: dict[ActionType, float]
+    equity: float
+    fold_equity: float
+    filtered_range_count: int
+    strategy_name: str
 
 
 class BaseStrategy(ABC):
-    # Margen en BB para considerar una segunda acción como estratégicamente aceptable
+    """Clase base abstracta para las estrategias de modelado de villanos (Patrón Strategy)."""
+
     ACCEPTABLE_EV_MARGIN: float = 0.50
 
     def __init__(
@@ -69,7 +81,7 @@ class BaseStrategy(ABC):
 
     @abstractmethod
     def filter_villain_range(self, context: EvaluationContext) -> list[list[str]]:
-        """Filtra el rango preflop del villano según las cartas conocidas, acciones y perfil."""
+        """Filtra progresivamente el rango del villano desde el flop hasta la calle actual."""
         pass
 
     @abstractmethod
@@ -78,7 +90,7 @@ class BaseStrategy(ABC):
         context: EvaluationContext,
         villain_call_cost: float,
     ) -> float:
-        """Estima la probabilidad de fold del villano ante un Raise de Hero."""
+        """Estima la probabilidad de fold del villano ante un Raise/Bet de Hero."""
         pass
 
     @abstractmethod
