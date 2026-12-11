@@ -40,6 +40,7 @@ class EvaluationContext:
     pot_size: float
     to_call: float
     pot_odds: float
+    facing_raise: bool = False
     villain_preflop_range: list[list[str]]
     previous_streets: list[StreetHistory] = field(default_factory=list)
     hand_analysis: dict[str, Any] = field(default_factory=dict)
